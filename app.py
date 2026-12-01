@@ -1,9 +1,10 @@
-# app.py —— 奇门遁甲排盘 API v1.3（转盘法终极修正版）
+# app.py —— 奇门遁甲排盘 API 最终完美版
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from lunar_python import Solar
+import datetime
 
-app = FastAPI(title="奇门遁甲排盘 API", version="1.3")
+app = FastAPI(title="奇门遁甲排盘 API", version="1.4")
 
 app.add_middleware(
     CORSMiddleware,
@@ -34,7 +35,6 @@ PALACE_ZHI = {1:"子",2:"未申",3:"卯",4:"辰巳",5:"",6:"戌亥",7:"酉",8:"�
 MA = {8:"寅",0:"寅",4:"寅",2:"申",6:"申",10:"申",
       5:"亥",9:"亥",1:"亥",11:"巳",3:"巳",7:"巳"}
 
-# 后天八卦（周天）轨迹：1->8->3->4->9->2->7->6->1
 ORBIT = [1, 8, 3, 4, 9, 2, 7, 6]
 
 def _60(gan: str, zhi: str) -> int:
@@ -44,15 +44,11 @@ def _60(gan: str, zhi: str) -> int:
             return i
     return -1
 
-def build_chart(y, m, d, h, mi):
+def build_chart(y, m, d, h, mi, gender="男"):
     solar = Solar.fromYmdHms(y, m, d, h, mi, 0)
     lunar = solar.getLunar()
+    sizhu = (lunar.getYearInGanZhi(), lunar.getMonthInGanZhi(), lunar.getDayInGanZhi(), lunar.getTimeInGanZhi())
 
-    # 1. 四柱
-    sizhu = (lunar.getYearInGanZhi(), lunar.getMonthInGanZhi(),
-             lunar.getDayInGanZhi(), lunar.getTimeInGanZhi())
-
-    # 2. 节气
     try:
         jq = lunar.getPrevJieQi().getName()
     except Exception:
@@ -65,28 +61,22 @@ def build_chart(y, m, d, h, mi):
         else:
             jq = "冬至"
 
-    # 3. 定元（拆补法）
     dg, dz = GAN.index(lunar.getDayGan()), ZHI.index(lunar.getDayZhi())
     dist = dg % 5
     futou_zhi = (dz - dist) % 12
-    if futou_zhi in (0, 6, 3, 9):
-        yuan = 0
-    elif futou_zhi in (2, 8, 5, 11):
-        yuan = 1
-    else:
-        yuan = 2
+    if futou_zhi in (0, 6, 3, 9): yuan = 0
+    elif futou_zhi in (2, 8, 5, 11): yuan = 1
+    else: yuan = 2
 
     dun, j1, j2, j3 = JIEQI_JU[jq]
     ju = [j1, j2, j3][yuan]
 
-    # 4. 地盘三奇六仪
     seq = list(range(1, 10)) if dun == "阳" else list(range(9, 0, -1))
     start = seq.index(ju)
     dipan = {}
     for i, g in enumerate(LIUYI):
         dipan[seq[(start + i) % 9]] = g
 
-    # 5. 旬首、值符、值使
     tg_name, tz_name = lunar.getTimeGan(), lunar.getTimeZhi()
     t60 = _60(tg_name, tz_name)
     xs = t60 - (t60 % 10)
@@ -96,49 +86,36 @@ def build_chart(y, m, d, h, mi):
     zhifu_star_name = STAR[zhifu_gong]
     zhishi_door_name = DOOR.get(zhishi_gong, "死门")
 
-    # 值符飞到时干地盘宫（甲用旬首代替）
     tg_for_pan = xun_liuyi if tg_name == "甲" else tg_name
     target_gong = next((p for p, g in dipan.items() if g == tg_for_pan), zhifu_gong)
-    if target_gong == 5:
-        target_gong = 2
+    if target_gong == 5: target_gong = 2
 
-    # ================= 九星与天盘干（沿 ORBIT 旋转） =================
     star_home = {1:"天蓬",8:"天任",3:"天冲",4:"天辅",9:"天英",2:"天芮",7:"天柱",6:"天心"}
     zf_idx = ORBIT.index(zhifu_gong if zhifu_gong != 5 else 2)
     tg_idx = ORBIT.index(target_gong)
     star_shift = (tg_idx - zf_idx) % 8 if dun == "阳" else (zf_idx - tg_idx) % 8
 
-    star_pan = {}
-    tianpan = {}
+    star_pan, tianpan = {}, {}
     for i, home in enumerate(ORBIT):
         new_gong = ORBIT[(i + star_shift) % 8] if dun == "阳" else ORBIT[(i - star_shift) % 8]
         star_pan[new_gong] = star_home[home]
-        tianpan[new_gong] = dipan[home]  # 天盘干随星走，即原宫地盘干
+        tianpan[new_gong] = dipan[home]
     
-    # 天禽星寄宫处理（天禽永远跟天芮同行，天盘干加上天禽原宫干，通常是戊或己）
-    # 找到天芮落宫
     rui_gong = [k for k, v in star_pan.items() if v == "天芮"][0]
     qin_gan = dipan.get(5, "")
     if qin_gan:
         tianpan[rui_gong] = f"{tianpan[rui_gong]}---{qin_gan}"
     star_pan[rui_gong] = "芮禽"
-    # 中5宫处理
     star_pan[5] = "天禽"
     tianpan[5] = ""
 
-    # ================= 八门（沿 ORBIT 旋转） =================
     door_home = {1:"休门",8:"生门",3:"伤门",4:"杜门",9:"景门",2:"死门",7:"惊门",6:"开门"}
-    orig_zs_idx = ORBIT.index(zhishi_gong)
-    new_zs_idx = ORBIT.index(target_gong if target_gong != 5 else 2)
-    
-    # 八门也有自己的目标落宫（按宫数顺/逆飞）
     door_step = t60 - xs
     door_seq = [1, 2, 3, 4, 6, 7, 8, 9]
     si = door_seq.index(zhishi_gong)
     ti = (si + door_step) % 8 if dun == "阳" else (si - door_step) % 8
     new_zhishi_gong = door_seq[ti]
     
-    # 八门整体沿 ORBIT 顺时针旋转
     zs_idx = ORBIT.index(zhishi_gong)
     ns_idx = ORBIT.index(new_zhishi_gong)
     door_shift = (ns_idx - zs_idx) % 8
@@ -147,10 +124,8 @@ def build_chart(y, m, d, h, mi):
     for i, home in enumerate(ORBIT):
         new_gong = ORBIT[(i + door_shift) % 8]
         door_pan[new_gong] = door_home[home]
-
     door_pan[5] = "—"
 
-    # ================= 八神（从值符落宫起排） =================
     shen_names = ["值符","腾蛇","太阴","六合","白虎","玄武","九地","九天"]
     zf_new_idx = ORBIT.index(target_gong)
     shen_pan = {}
@@ -159,11 +134,9 @@ def build_chart(y, m, d, h, mi):
         shen_pan[p] = name
     shen_pan[5] = ""
 
-    # 空亡 / 马星
     kong = KONG[xs]
     ma = MA[ZHI.index(tz_name)]
 
-        # 组装九宫（改英文键名）
     gongs = []
     for p in range(1, 10):
         gongs.append({
@@ -189,7 +162,7 @@ def build_chart(y, m, d, h, mi):
         "kongwang": kong,                   
         "maxing": ma,                       
         "jiugong": gongs,                   
-        "beizhu": "中5宫天禽寄坤2", 
+        "beizhu": "中5宫天禽寄坤2；盘面请与元亨利贞排盘网核对", 
         "qiucerengxingbie": gender          
     }
 
@@ -206,6 +179,4 @@ def qimen(datetime_str: str, gender: str = "男"):
         hh, mm = [int(x) for x in time_part.split(":")]
     except Exception:
         return {"error": "时间格式应为 2024-06-01 14:30"}
-    res = build_chart(y, m, d, hh, mm)
-    res["求测人性别"] = gender
-    return res
+    return build_chart(y, m, d, hh, mm, gender)
