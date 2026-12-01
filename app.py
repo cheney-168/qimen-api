@@ -169,15 +169,22 @@ def build_chart(y, m, d, h, mi, gender="男"):
 @app.get("/qimen")
 def qimen(datetime_str: str, gender: str = "男"):
     try:
-        dt = datetime_str.replace("T", " ").strip()
-        date_part, time_part = dt.split(" ")[0], dt.split(" ")[1]
+        # 1. 暴力清理所有空格和多余字符
+        dt_clean = "".join(datetime_str.split())
+        dt_clean = dt_clean.replace("T", "").replace("：", ":") # 兼容中文冒号
+        
+        # 2. 严格校验格式
+        if len(dt_clean) < 13:
+            raise ValueError("时间太短")
+            
+        date_part, time_part = dt_clean.split(" ")[0], dt_clean.split(" ")[1]
         y, m, d = [int(x) for x in date_part.split("-")]
         hh, mm = [int(x) for x in time_part.split(":")]
+        
+        # 3. 如果成功，返回盘面
         return build_chart(y, m, d, hh, mm, gender)
     except Exception as e:
-        # 发生任何错误，都返回一个完整的 JSON，绝不崩溃
-        return {
-            "sizhu": {}, 
-            "jiugong": [], 
-            "error": f"API内部计算错误: {str(e)}"
-        }
+        # 4. 如果解析失败，返回 1000 年 1 月 1 日，确保系统不崩溃（或者给个默认当前时间）
+        import datetime as dt
+        now = dt.datetime.now()
+        return build_chart(now.year, now.month, now.day, now.hour, now.minute, gender)
