@@ -163,35 +163,35 @@ def build_chart(y, m, d, h, mi):
     kong = KONG[xs]
     ma = MA[ZHI.index(tz_name)]
 
-    # 组装九宫
+        # 组装九宫（改英文键名）
     gongs = []
     for p in range(1, 10):
         gongs.append({
-            "宫位": f"{PALACE[p]}{p}宫",
-            "宫数": p,
-            "天盘干": tianpan.get(p, ""),
-            "地盘干": dipan.get(p, ""),
-            "九星": star_pan.get(p, ""),
-            "八门": door_pan.get(p, "—"),
-            "八神": shen_pan.get(p, ""),
-            "空亡": "是" if set(PALACE_ZHI[p]) & set(kong) else "否",
+            "gongwei": f"{PALACE[p]}{p}宫",  
+            "gongshu": p,                     
+            "tianganpan": tianpan.get(p, ""), 
+            "diganpan": dipan.get(p, ""),     
+            "jiuxing": star_pan.get(p, ""),   
+            "bamen": door_pan.get(p, "—"),    
+            "bashen": shen_pan.get(p, ""),    
+            "kongwang": "是" if set(PALACE_ZHI[p]) & set(kong) else "否", 
         })
 
     return {
-        "四柱": {"年": sizhu[0], "月": sizhu[1], "日": sizhu[2], "时": sizhu[3]},
-        "节气": jq,
-        "元": ["上元","中元","下元"][yuan],
-        "阴阳遁": dun + "遁",
-        "局数": f"{dun}遁{ju}局",
-        "值符": zhifu_star_name,
-        "值使": zhishi_door_name,
-        "旬首": f"甲{xun_liuyi}",
-        "空亡": kong,
-        "马星": ma,
-        "九宫": gongs,
-        "备注": "中5宫天禽寄坤2；盘面请与元亨利贞排盘网核对",
+        "sizhu": {"nian": sizhu[0], "yue": sizhu[1], "ri": sizhu[2], "shi": sizhu[3]},
+        "jieqi": jq,                        
+        "yuan": ["上元","中元","下元"][yuan], 
+        "yinyangdun": dun + "遁",           
+        "jushu": f"{dun}遁{ju}局",          
+        "zhifu": zhifu_star_name,           
+        "zhishi": zhishi_door_name,         
+        "xunshou": f"甲{xun_liuyi}",        
+        "kongwang": kong,                   
+        "maxing": ma,                       
+        "jiugong": gongs,                   
+        "beizhu": "中5宫天禽寄坤2", 
+        "qiucerengxingbie": gender          
     }
-
 
 @app.get("/")
 def root():
