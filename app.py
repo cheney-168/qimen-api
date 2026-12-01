@@ -166,10 +166,6 @@ def build_chart(y, m, d, h, mi, gender="男"):
         "qiucerengxingbie": gender          
     }
 
-@app.get("/")
-def root():
-    return {"status": "ok"}
-
 @app.get("/qimen")
 def qimen(datetime_str: str, gender: str = "男"):
     try:
@@ -177,6 +173,11 @@ def qimen(datetime_str: str, gender: str = "男"):
         date_part, time_part = dt.split(" ")[0], dt.split(" ")[1]
         y, m, d = [int(x) for x in date_part.split("-")]
         hh, mm = [int(x) for x in time_part.split(":")]
-    except Exception:
-        return {"error": "时间格式应为 2024-06-01 14:30"}
-    return build_chart(y, m, d, hh, mm, gender)
+        return build_chart(y, m, d, hh, mm, gender)
+    except Exception as e:
+        # 发生任何错误，都返回一个完整的 JSON，绝不崩溃
+        return {
+            "sizhu": {}, 
+            "jiugong": [], 
+            "error": f"API内部计算错误: {str(e)}"
+        }
